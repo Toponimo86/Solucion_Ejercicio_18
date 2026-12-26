@@ -1,28 +1,36 @@
-name: CI de la API
-
-on:
-  push:
-    branches: ['**']
-  pull_request:
-
-permissions:
-  contents: read
-
-jobs:
-  tests:
-    name: Pruebas API
+  entrega:
+    name: Construir y desplegar en pruebas
+    needs: tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Descargar el codigo
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
 
-      - name: Preparar Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
+      - name: Construir imagen Docker
+        run: docker build -t api-resumen .
 
-      - name: Instalar dependencias
-        run: python -m pip install -r requirements.txt pytest httpx
+      - name: Arrancar Ollama
+        run: |
+          docker network create pruebas
+          docker run -d --name ollama --network pruebas \
+            -p 127.0.0.1:11434:11434 ollama/ollama
+          curl -fsS --retry 8 --retry-all-errors --retry-delay 2 \
+            --max-time 3 http://127.0.0.1:11434/api/tags
+          docker exec ollama ollama pull llama3.2:1b
 
-      - name: Ejecutar los cuatro tests
-        run: python -m pytest -v
+      - name: Desplegar y comprobar la API
+        run: |
+          docker run -d --name api-pruebas --network pruebas \
+            -p 127.0.0.1:8000:8000 \
+            -e OLLAMA_BASE_URL=http://ollama:11434 \
+            -e OLLAMA_MODEL=llama3.2:1b api-resumen
+
+          curl -fsS --retry 8 --retry-all-errors --retry-delay 2 \
+            --max-time 3 http://127.0.0.1:8000/salud
+          echo
+
+          curl -fsS --max-time 180 \
+            -H 'Content-Type: application/json' \
+            --data '{"texto":"La biblioteca abrio una sala, amplio el horario y habilito reservas."}' \
+            http://127.0.0.1:8000/resumen |
+            python3 -c 'import json, sys; datos = json.load(sys.stdin); assert len(datos["vinetas"]) == 3; print("POST /resumen: HTTP 200 y tres vinetas")'
