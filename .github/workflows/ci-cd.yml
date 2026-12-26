@@ -4,6 +4,12 @@ on:
   push:
     branches: ['**']
   pull_request:
+  workflow_dispatch:
+    inputs:
+      simular_fallo:
+        description: Simular un fallo y recuperar staging-v1
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,8 +23,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Instalar dependencias
-        run: python -m pip install -r requirements.txt pytest httpx
+      - run: python -m pip install -r requirements.txt pytest httpx
       - name: Ejecutar los cuatro tests
         run: python -m pytest -v
 
@@ -27,11 +32,15 @@ jobs:
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      SIMULAR_FALLO: ${{ inputs.simular_fallo }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Construir imagen Docker
-        run: docker build -t api-resumen .
+        run: docker build -t api:candidata .
 
       - name: Arrancar Ollama
         run: |
@@ -44,15 +53,44 @@ jobs:
 
       - name: Desplegar y comprobar la API
         run: |
-          docker run -d --name api-pruebas --network pruebas \
-            -p 127.0.0.1:8000:8000 \
-            -e OLLAMA_BASE_URL=http://ollama:11434 \
-            -e OLLAMA_MODEL=llama3.2:1b api-resumen
+          arrancar() {
+            docker run -d --name api-pruebas --network pruebas \
+              -p "127.0.0.1:8000:$2" \
+              -e OLLAMA_BASE_URL=http://ollama:11434 \
+              -e OLLAMA_MODEL=llama3.2:1b "$1"
+          }
 
-          curl -fsS --retry 8 --retry-all-errors --retry-delay 2 \
-            --max-time 3 http://127.0.0.1:8000/salud
+          comprobar_salud() {
+            curl -fs --retry 5 --retry-all-errors --retry-delay 1 \
+              --max-time 3 http://127.0.0.1:8000/salud
+          }
+
+          if [[ "$SIMULAR_FALLO" == "true" ]]; then
+            git archive staging-v1 | docker build -t api:anterior -
+            echo "Version anterior en pruebas: $(git rev-parse --short staging-v1)"
+            arrancar api:anterior 8000
+            comprobar_salud
+            echo
+
+            docker rm -f api-pruebas
+            echo "Desplegando la candidata con un puerto incorrecto"
+            arrancar api:candidata 8001
+
+            if comprobar_salud; then
+              echo "Se esperaba que fallara la comprobacion."
+              exit 1
+            fi
+
+            echo "Fallo detectado. Restaurando staging-v1."
+            docker rm -f api-pruebas
+            arrancar api:anterior 8000
+            echo "Version restaurada: $(git rev-parse --short staging-v1)"
+          else
+            arrancar api:candidata 8000
+          fi
+
+          comprobar_salud
           echo
-
           curl -fsS --max-time 180 \
             -H 'Content-Type: application/json' \
             --data '{"texto":"La biblioteca abrio una sala, amplio el horario y habilito reservas."}' \

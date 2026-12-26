@@ -7,7 +7,7 @@ from monitorizacion import invocar_monitorizado
 from resumen import Resumen, cadena
 
 
-app = FastAPI(title="API de resumen", version="1.0.0")
+app = FastAPI(title="API de resumen", version="2.0.0")
 
 
 class SolicitudResumen(BaseModel):
