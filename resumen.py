@@ -2,6 +2,7 @@ from langchain_core.output_parsers import PydanticOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama import ChatOllama
 from pydantic import BaseModel, Field
+from monitorizacion import invocar_monitorizado
 
 
 class Resumen(BaseModel):
@@ -58,6 +59,6 @@ if __name__ == "__main__":
 
     for titulo, texto in ejemplos.items():
         print(f"\n{titulo} ({len(texto.split())} palabras de entrada)")
-        resumen = cadena.invoke({"texto": texto})
+        resumen = invocar_monitorizado(cadena, {"texto": texto}, titulo)
         for vineta in resumen.vinetas:
             print(f"- {vineta}")
