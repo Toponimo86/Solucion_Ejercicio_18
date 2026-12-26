@@ -7,7 +7,7 @@ from monitorizacion import invocar_monitorizado
 from resumen import Resumen, cadena
 
 
-app = FastAPI(title="API de resumen")
+app = FastAPI(title="API de resumen", version="1.0.0")
 
 
 class SolicitudResumen(BaseModel):
@@ -16,7 +16,7 @@ class SolicitudResumen(BaseModel):
 
 @app.get("/salud")
 def salud():
-    return {"estado": "ok"}
+    return {"estado": "ok", "version": app.version}
 
 
 @app.post("/resumen", response_model=Resumen)

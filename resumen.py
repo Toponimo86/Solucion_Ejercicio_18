@@ -3,6 +3,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama import ChatOllama
 from pydantic import BaseModel, Field
 from monitorizacion import invocar_monitorizado
+from os import getenv
 
 
 class Resumen(BaseModel):
@@ -22,7 +23,8 @@ prompt = ChatPromptTemplate.from_messages([
 ])
 
 modelo = ChatOllama(
-    model="llama3.1:latest",
+    model=getenv("OLLAMA_MODEL", "llama3.1:latest"),
+    base_url=getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434"),
     temperature=0,
     format=Resumen.model_json_schema(),
 )
