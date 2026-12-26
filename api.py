@@ -14,7 +14,7 @@ class SolicitudResumen(BaseModel):
     texto: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
-@app.get("/salud")
+@app.get("/salud", status_code=503)
 def salud():
     return {"estado": "ok", "version": app.version}
 
